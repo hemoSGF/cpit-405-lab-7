@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CPIT-405 Lab 7 — Unsplash Search</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#17212b;background:#f4f7fb}*{box-sizing:border-box}body{margin:0;padding:28px 18px 56px}.app{max-width:1050px;margin:auto}.heading{margin-bottom:22px}.tag{color:#2563eb;font-weight:750;font-size:.78rem;letter-spacing:.12em;text-transform:uppercase}h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.045em;line-height:1.1;margin:6px 0 8px}.sub{color:#617084;margin:0}.panel{background:white;border:1px solid #e1e8f0;border-radius:18px;padding:22px;box-shadow:0 12px 36px #19385d0b}.keyrow{display:flex;gap:10px;align-items:center}.keyrow label{font-weight:700;white-space:nowrap}.keyrow input,.search-input{min-width:0;width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px 13px;font:inherit;outline:none}.keyrow input:focus,.search-input:focus{border-color:#5b8def;box-shadow:0 0 0 3px #2563eb18}.hint{font-size:.84rem;color:#64748b;margin:9px 0 18px}.hint a{color:#1d4ed8}.controls{display:grid;grid-template-columns:1fr auto;gap:10px}.search-btn,.method{border:0;border-radius:10px;font:inherit;font-weight:700;cursor:pointer;transition:background .15s,transform .15s}.search-btn{background:#2563eb;color:white;padding:12px 20px}.search-btn:hover{background:#1d4ed8}.search-btn:active,.method:active{transform:scale(.98)}.methods{display:flex;gap:8px;flex-wrap:wrap;margin-top:17px}.method{padding:9px 13px;background:#f1f5f9;color:#405064}.method[aria-pressed=true]{background:#dbeafe;color:#1d4ed8;box-shadow:inset 0 0 0 1px #bfdbfe}.status{min-height:24px;margin:18px 0 12px;color:#526174;font-size:.94rem}.status.error{color:#b42318}.status.ok{color:#147547}.results{columns:3 230px;column-gap:14px}.photo{position:relative;break-inside:avoid;margin:0 0 14px;background:#e8edf3;border-radius:12px;overflow:hidden;min-height:120px}.photo img{display:block;width:100%;height:auto;min-height:120px;object-fit:cover;transition:transform .2s}.photo:hover img{transform:scale(1.025)}.caption{position:absolute;left:0;right:0;bottom:0;padding:30px 12px 11px;background:linear-gradient(transparent,#0009);color:white;font-size:.84rem}.caption a{color:white}.empty{padding:28px;border:1px dashed #cbd5e1;border-radius:12px;color:#64748b;text-align:center;column-span:all}.foot{color:#748195;font-size:.82rem;margin:18px 2px}@media(max-width:620px){body{padding:18px 12px 40px}.panel{padding:16px}.keyrow{align-items:stretch;flex-direction:column}.controls{grid-template-columns:1fr}.search-btn{width:100%}.results{columns:2 145px}}
+</style>
+</head>
+<body>
+<main class="app">
+<header class="heading"><div class="tag">CPIT-405 · Lab 07</div><h1>Unsplash Photo Search</h1><p class="sub">Search photos with the Unsplash API using three asynchronous JavaScript techniques.</p></header>
+<section class="panel" aria-label="Unsplash search controls">
+<div class="keyrow"><label for="accessKey">Unsplash Access Key</label><input id="accessKey" type="password" autocomplete="off" value="uGZfGEWblenj2abVsvxaM0ViPdZHu-rwhPXKS9tFglI"></div>
+<p class="hint">Access Key is prefilled for testing. The key is included in this page’s source; replace it before public deployment if needed. Manage keys at <a href="https://unsplash.com/developers" target="_blank" rel="noopener">Unsplash Developers</a>.</p>
+<form id="searchForm"><div class="controls"><input class="search-input" id="query" type="search" placeholder="Try: mountains, coffee, architecture…" aria-label="Photo search terms" required><button class="search-btn" id="searchButton" type="submit">Search photos</button></div>
+<div class="methods" role="group" aria-label="Request method"><button class="method" type="button" data-method="xhr" aria-pressed="false">XMLHttpRequest</button><button class="method" type="button" data-method="promise" aria-pressed="false">Fetch + Promises</button><button class="method" type="button" data-method="async" aria-pressed="true">Fetch + Async/Await</button></div></form>
+<p class="status" id="status" role="status" aria-live="polite">Enter your Access Key and a search term, then choose a method.</p><div id="results" class="results" aria-label="Search results"></div>
+</section><p class="foot">API endpoint: <code>GET https://api.unsplash.com/search/photos</code> · Authorization header: <code>Client-ID YOUR_ACCESS_KEY</code></p>
+</main>
+<script>
+(() => {
+  const endpoint = 'https://api.unsplash.com/search/photos';
+  const form = document.getElementById('searchForm');
+  const keyInput = document.getElementById('accessKey');
+  const queryInput = document.getElementById('query');
+  const status = document.getElementById('status');
+  const results = document.getElementById('results');
+  const searchButton = document.getElementById('searchButton');
+  let method = 'async';
+
+  document.querySelectorAll('.method').forEach(button => button.addEventListener('click', () => {
+    method = button.dataset.method;
+    document.querySelectorAll('.method').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    queryInput.focus();
+  }));
+  const setStatus = (message, kind = '') => { status.textContent = message; status.className = `status ${kind}`; };
+  const setBusy = busy => { searchButton.disabled = busy; searchButton.textContent = busy ? 'Searching…' : 'Search photos'; };
+  const makeUrl = query => `${endpoint}?query=${encodeURIComponent(query)}&per_page=18`;
+  const renderPhotos = data => {
+    results.replaceChildren();
+    if (!data.results || data.results.length === 0) {
+      const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = 'No photos found. Try another search.'; results.append(empty); return;
+    }
+    const fragment = document.createDocumentFragment();
+    data.results.forEach(photo => {
+      const figure = document.createElement('figure'); figure.className = 'photo';
+      const image = document.createElement('img'); image.src = photo.urls.small; image.alt = photo.alt_description || photo.description || 'Unsplash photo'; image.loading = 'lazy';
+      image.addEventListener('error', () => { figure.remove(); });
+      const caption = document.createElement('figcaption'); caption.className = 'caption';
+      const author = document.createElement('a'); author.href = photo.user.links.html; author.target = '_blank'; author.rel = 'noopener'; author.textContent = photo.user.name;
+      caption.append('Photo by ', author, ' on Unsplash'); figure.append(image, caption); fragment.append(figure);
+    });
+    results.append(fragment);
+  };
+  const handleResponse = (response, resolve, reject) => {
+    if (!response.ok) { reject(new Error(response.status === 401 ? 'Access Key rejected. Check that you copied the Unsplash Access Key correctly.' : response.status === 403 ? 'Unsplash denied this request. Check your application and API limits.' : `Unsplash API returned HTTP ${response.status}.`)); return; }
+    response.json().then(resolve).catch(reject);
+  };
+  const searchXHR = (url, key) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest(); xhr.open('GET', url); xhr.setRequestHeader('Authorization', `Client-ID ${key}`); xhr.setRequestHeader('Accept-Version', 'v1');
+    xhr.onload = () => { if (xhr.status >= 200 && xhr.status < 300) { try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new Error('Could not parse the API response as JSON.')); } } else { reject(new Error(xhr.status === 401 ? 'Access Key rejected. Check that you copied the Unsplash Access Key correctly.' : xhr.status === 403 ? 'Unsplash denied this request. Check your application and API limits.' : `Unsplash API returned HTTP ${xhr.status}.`)); } };
+    xhr.onerror = () => reject(new Error('Network error. Check your connection and try again.'));
+    xhr.send();
+  });
+  const searchFetchPromise = (url, key) => fetch(url, { headers: { Authorization: `Client-ID ${key}`, 'Accept-Version': 'v1' } }).then(response => {
+    if (!response.ok) throw new Error(response.status === 401 ? 'Access Key rejected. Check that you copied the Unsplash Access Key correctly.' : response.status === 403 ? 'Unsplash denied this request. Check your application and API limits.' : `Unsplash API returned HTTP ${response.status}.`);
+    return response.json();
+  });
+  const searchAsync = async (url, key) => {
+    const response = await fetch(url, { headers: { Authorization: `Client-ID ${key}`, 'Accept-Version': 'v1' } });
+    if (!response.ok) throw new Error(response.status === 401 ? 'Access Key rejected. Check that you copied the Unsplash Access Key correctly.' : response.status === 403 ? 'Unsplash denied this request. Check your application and API limits.' : `Unsplash API returned HTTP ${response.status}.`);
+    return await response.json();
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const key = keyInput.value.trim(); const query = queryInput.value.trim();
+    if (!key) { setStatus('Please paste your Unsplash Access Key first.', 'error'); keyInput.focus(); return; }
+    if (!query) { setStatus('Enter a search term.', 'error'); queryInput.focus(); return; }
+    results.replaceChildren(); setBusy(true); setStatus(`Searching Unsplash for “${query}”…`);
+    const url = makeUrl(query);
+    let request;
+    if (method === 'xhr') request = searchXHR(url, key);
+    else if (method === 'promise') request = searchFetchPromise(url, key);
+    else request = searchAsync(url, key);
+    request.then(data => {
+      renderPhotos(data);
+      const count = data.total || data.results.length;
+      setStatus(`${data.results.length} photo${data.results.length === 1 ? '' : 's'} shown · ${count.toLocaleString()} total result${count === 1 ? '' : 's'} · Request: ${method === 'xhr' ? 'XMLHttpRequest' : method === 'promise' ? 'Fetch with Promises' : 'Fetch with Async/Await'}.`, 'ok');
+    }).catch(error => setStatus(error.message || 'Something went wrong while searching.', 'error')).finally(() => setBusy(false));
+  });
+})();
+</script>
+</body>
+</html>
